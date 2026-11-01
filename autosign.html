@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AutoSign demo</title>
+<style>
+:root{--bg:#f1ecfa;--fg:#2a2438;--card:#fcfaff;--bd:#d9cdef;--ac:#7b5fcf;--acfg:#fff;--mut:#6a6185;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1a28;--fg:#ebe6f7;--card:#272336;--bd:#3d3555;--ac:#b9a2f2;--acfg:#1d1433;--mut:#a79fc0}}
+:root[data-theme="dark"]{--bg:#1d1a28;--fg:#ebe6f7;--card:#272336;--bd:#3d3555;--ac:#b9a2f2;--acfg:#1d1433;--mut:#a79fc0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px;display:grid;grid-template-columns:300px 1fr;gap:16px}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+aside{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:12px;align-self:start}
+h1{font-size:18px;margin:0}
+h2{font-size:14px;margin:0 0 4px}
+p.m{margin:0;color:var(--mut);font-size:13px}
+button,.btn{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--fg);padding:7px 11px;border-radius:6px;cursor:pointer;text-align:center}
+button.p{background:var(--ac);color:var(--acfg);border-color:var(--ac);font-weight:600}
+button.on{outline:2px solid var(--ac)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+input[type=text]{font:inherit;width:100%;padding:6px 8px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg)}
+label{font-size:13px;display:flex;gap:6px;align-items:center}
+#sigprev{max-width:100%;max-height:110px;background:repeating-conic-gradient(#8883 0 25%,transparent 0 50%) 0 0/12px 12px;border:1px solid var(--bd);border-radius:6px;display:none}
+#log{font-size:12.5px;color:var(--mut);white-space:pre-wrap;max-height:150px;overflow:auto}
+.stage{overflow:auto;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;text-align:center}
+#wrap{position:relative;display:inline-block;box-shadow:0 1px 6px #0003;line-height:0}
+#cv{display:block;background:#fff}
+#ov{position:absolute;inset:0;pointer-events:none}
+.pl{position:absolute;pointer-events:auto;cursor:move;border:1px dashed var(--ac);color:#000;white-space:nowrap;line-height:1;touch-action:none}
+.pl img{display:block;width:100%;height:100%;pointer-events:none}
+.hd{position:absolute;right:-8px;bottom:-8px;width:16px;height:16px;background:var(--ac);border-radius:3px;cursor:nwse-resize;touch-action:none}
+.del{position:absolute;top:-10px;right:-10px;width:20px;height:20px;border-radius:50%;border:0;background:#c0392b;color:#fff;font:700 14px/20px sans-serif;padding:0;cursor:pointer;display:none;text-align:center;z-index:3}
+.pl:hover .del,.pl:focus-within .del,.cov:hover .del{display:block}
+@media (hover:none){.del{display:block}}
+.nav{display:flex;gap:8px;justify-content:center;align-items:center;margin-bottom:10px}
+</style>
+</head>
+<body>
+<main>
+<aside>
+ <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>AutoSign demo</h1><div class="row" style="gap:4px;flex-wrap:nowrap"><button id="tl" title="Giao diện sáng" style="padding:4px 9px">Sáng</button><button id="td" title="Giao diện tối" style="padding:4px 9px">Tối</button></div></div>
+ <p class="m">PDF có lớp chữ thật. Mọi thứ chạy trong trình duyệt, file không được gửi đi đâu.</p>
+ <div>
+  <h2>Bước 1: mở PDF</h2>
+  <div class="row">
+   <label class="btn" title="Chọn file PDF có chữ thật (không phải bản scan)"><input id="fpdf" type="file" accept="application/pdf" multiple hidden>Chọn PDF (nhiều file)</label>
+   <button id="bsample" title="Tạo một PDF mẫu để thử nhanh">PDF mẫu</button>
+  </div>
+ </div>
+ <div>
+  <h2>Bước 2: ảnh chữ ký (chỉ cần một lần)</h2>
+  <label class="btn" style="display:inline-block" title="Tải ảnh chữ ký (chụp hoặc scan, nên ký bút đậm trên giấy trắng). App sẽ nhớ trên máy bạn"><input id="fsig" type="file" accept="image/*" hidden>Tải ảnh chữ ký</label>
+  <details style="margin-top:8px"><summary>Chỉnh nét chữ ký</summary>
+  <label style="margin-top:6px"><input id="rmbg" type="checkbox" checked>Tách nền trắng</label>
+  <label>Độ đậm <input id="sdark" title="Kéo lên để nét mực dày và đậm hơn" type="range" min="0" max="100" value="60" style="width:130px"></label>
+  <label>Lọc nền <input id="sthr" title="Kéo lên nếu còn vệt xám quanh chữ ký; kéo xuống nếu mất nét mảnh" type="range" min="0" max="100" value="50" style="width:130px"></label>
+  <label>Màu mực <select id="sink" title="Đổi màu mực cho chữ ký" style="font:inherit;padding:3px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:6px"><option value="orig">Giữ màu gốc</option><option value="black">Đen</option><option value="blue">Xanh bút bi</option></select></label></details>
+  <img id="sigprev" alt="Chữ ký đã tải" style="margin-top:6px">
+  <input id="sigh" type="hidden" value="45">
+ </div>
+ <div>
+  <details><summary>Sửa ngày, giờ điền</summary>
+  <div class="row"><input id="dv" type="text" title="Ngày sẽ điền, dạng dd/mm/yyyy" aria-label="Ngày"><input id="tv" type="text" title="Giờ sẽ điền, dạng hh:mm" aria-label="Giờ"></div>
+  <label style="margin-top:6px"><input id="cover" title="Phủ nền trắng lên đúng chỗ chữ xxx rồi mới điền số" type="checkbox" checked>Che chữ xxx in sẵn bằng nền trắng</label></details>
+ </div>
+ <div>
+  <h2>Bước 3: kiểm tra, kéo chỉnh nếu lệch</h2>
+  <button id="bauto" title="Tìm lại các ô ngày, giờ, chữ ký và điền lại từ đầu (mất các chỉnh tay)" class="p" style="width:100%">Điền lại tự động</button>
+  <details style="margin-top:8px"><summary>Đặt tay khi tự động bỏ sót</summary><p class="m" style="margin:6px 0 4px">Chọn loại rồi click lên trang:</p>
+  <div class="row"><button data-m="date" title="Bấm nút này rồi click lên trang để điền ngày">Ngày</button><button data-m="time" title="Bấm nút này rồi click lên trang để điền giờ">Giờ</button><button data-m="sig" title="Bấm nút này rồi click lên trang để đặt chữ ký">Chữ ký</button></div></details>
+  <p class="m" style="margin-top:6px">Kéo để di chuyển. Kéo ô vuông ở góc dưới phải hoặc lăn chuột trên chữ ký để đổi kích thước. Rê chuột vào ô đã điền để thấy nút × xóa.</p>
+ </div>
+ <div id="flist" style="display:flex;flex-direction:column;gap:4px;max-height:170px;overflow:auto"></div><button id="bsave" title="Ghi ngày giờ và chữ ký vào PDF gốc và tải về máy" class="p" style="width:100%">Tải PDF đã ký</button><button id="bzip" class="p" style="width:100%;display:none" title="Tải tất cả các file đã điền trong một file ZIP">Tải tất cả (ZIP)</button><button id="bclear" title="Xóa tất cả ngày, giờ, chữ ký đã điền trên mọi trang" style="width:100%">Xóa chữ đã điền</button>
+ <div id="log">Chưa có PDF.</div>
+</aside>
+<section>
+ <div class="stage">
+  <div class="nav"><button id="prev" title="Trang trước" aria-label="Trang trước">‹</button><span id="pg">–</span><button id="next" title="Trang sau" aria-label="Trang sau">›</button></div>
+  <div id="wrap"><canvas id="cv" width="10" height="10"></canvas><div id="ov"></div></div>
+ </div>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const SC=1.4;
+let bytes=null,doc=null,pageNo=1,vp=null,pl=[],sig=null,mode=null;
+const pad=n=>String(n).padStart(2,'0');
+const now=new Date();
+$('dv').value=pad(now.getDate())+'/'+pad(now.getMonth()+1)+'/'+now.getFullYear();
+$('tv').value=pad(now.getHours())+':'+pad(now.getMinutes());
+const log=t=>{$('log').textContent=t};
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();
+
+try{const s=localStorage.getItem('sig');if(s)setSig(s)}catch(e){}
+
+function setSig(url){
+  const im=new Image();
+  im.onload=()=>{sig={url,ratio:im.width/im.height};$('sigprev').src=url;$('sigprev').style.display='block'};
+  im.src=url;
+}
+$('fsig').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    const im=new Image();
+    im.onload=()=>{
+      let c=document.createElement('canvas');
+      const k=Math.min(1,1600/im.width);
+      c.width=im.width*k;c.height=im.height*k;
+      const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);
+      if($('rmbg').checked){
+        const d=x.getImageData(0,0,c.width,c.height),a=d.data;
+        let x0=c.width,y0=c.height,x1=0,y1=0;
+        for(let i=0;i<a.length;i+=4){
+          const b=(a[i]+a[i+1]+a[i+2])/3;
+          const t=Math.min(1,Math.max(0,(225-b)/110));
+          if(t<=0){a[i+3]=0;continue}
+          a[i+3]=Math.round(255*Math.sqrt(t));
+          a[i]*=0.6;a[i+1]*=0.6;a[i+2]*=0.6;
+          if(a[i+3]>40){const q=i/4,px=q%c.width,py=(q-px)/c.width;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py}
+        }
+        x.putImageData(d,0,0);
+        if(x1>x0&&y1>y0){const m=6,sx=Math.max(0,x0-m),sy=Math.max(0,y0-m),w=Math.min(c.width,x1+m)-sx,h=Math.min(c.height,y1+m)-sy;const c2=document.createElement('canvas');c2.width=w;c2.height=h;c2.getContext('2d').drawImage(c,sx,sy,w,h,0,0,w,h);c=c2}
+      }
+      const url=c.toDataURL('image/png');
+      try{localStorage.setItem('sig',url)}catch(e){}
+      setSig(url);
+    };
+    im.src=r.result;
+  };
+  r.readAsDataURL(f);
+};
+
+async function loadPdf(buf){
+  bytes=new Uint8Array(buf);
+  doc=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
+  pl=[];pageNo=1;
+  await render();
+  await window.autoFill();
+}
+$('fpdf').onchange=async e=>{const f=e.target.files[0];if(f)loadPdf(await f.arrayBuffer())};
+
+$('bsample').onclick=async()=>{
+  const {PDFDocument,StandardFonts,rgb}=PDFLib;
+  const d=await PDFDocument.create(),p=d.addPage([595,420]);
+  const f=await d.embedFont(StandardFonts.Helvetica),fb=await d.embedFont(StandardFonts.HelveticaBold);
+  p.drawText('PHIEU GIAO NHAN HANG',{x:170,y:370,size:16,font:fb});
+  p.drawText('Thu kho (tai noi den)',{x:60,y:320,size:12,font:fb});
+  p.drawText('Ngay nhan hang: ...................',{x:60,y:290,size:12,font:f});
+  p.drawText('Gio nhan hang: ...................',{x:60,y:265,size:12,font:f});
+  p.drawText('Ky ten:',{x:60,y:200,size:12,font:f});
+  p.drawText('Nguoi van chuyen',{x:330,y:320,size:12,font:fb});
+  p.drawText('Ngay giao hang: 27/10/2026',{x:330,y:290,size:12,font:f});
+  p.drawText('Ky ten:',{x:330,y:200,size:12,font:f});
+  loadPdf((await d.save()).buffer);
+};
+
+async function render(){
+  const page=await doc.getPage(pageNo);
+  vp=page.getViewport({scale:SC});
+  const c=$('cv');c.width=vp.width;c.height=vp.height;
+  await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+  $('pg').textContent='Trang '+pageNo+' / '+doc.numPages;
+  overlay();
+}
+$('prev').onclick=()=>{if(doc&&pageNo>1){pageNo--;render()}};
+$('next').onclick=()=>{if(doc&&pageNo<doc.numPages){pageNo++;render()}};
+
+function sigDims(){const h=+$('sigh').value;return{h,w:h*(sig?sig.ratio:3)}}
+
+function addDel(d,p){
+  const b=document.createElement('button');b.className='del';b.textContent='×';b.title='Xóa';b.setAttribute('aria-label','Xóa');
+  b.onpointerdown=e=>e.stopPropagation();
+  b.onclick=e=>{e.stopPropagation();pl=pl.filter(q=>q!==p);overlay()};
+  d.appendChild(b);
+}
+function overlay(){
+  const ov=$('ov');ov.innerHTML='';
+  pl.filter(p=>p.page===pageNo).forEach(p=>{
+    const [vx,vy]=vp.convertToViewportPoint(p.x,p.y);
+    const d=document.createElement('div');d.className='pl';
+    if(p.type==='cover'){
+      d.className='cov';d.title='Ô trắng che chữ in sẵn (xxx). Rê chuột vào để hiện nút xóa';d.style.cssText='position:absolute;pointer-events:auto;background:#fff;left:'+vx+'px;top:'+(vy-p.h*SC)+'px;width:'+p.w*SC+'px;height:'+p.h*SC+'px';
+      addDel(d,p);ov.appendChild(d);return;
+    }
+    if(p.type==='sig'){
+      d.style.left=vx+'px';d.style.top=(vy-p.h*SC)+'px';d.style.width=p.w*SC+'px';d.style.height=p.h*SC+'px';
+      d.innerHTML='<img alt="Chữ ký" src="'+sig.url+'"><div class="hd" title="Kéo để đổi kích thước"></div>';
+    }else{
+      d.style.left=vx+'px';d.style.top=(vy-p.size*SC*0.85)+'px';
+      d.style.fontSize=p.size*SC+'px';d.style.fontFamily='Helvetica,Arial,sans-serif';d.textContent=p.text;
+    }
+    let sx,sy,ox,oy,drag=false;
+    d.onpointerdown=e=>{drag=true;sx=e.clientX;sy=e.clientY;const q=vp.convertToViewportPoint(p.x,p.y);ox=q[0];oy=q[1];d.setPointerCapture(e.pointerId)};
+    d.onpointermove=e=>{
+      if(!drag)return;
+      const [nx,ny]=vp.convertToPdfPoint(ox+e.clientX-sx,oy+e.clientY-sy);
+      p.x=nx;p.y=ny;
+      d.style.left=(ox+e.clientX-sx)+'px';
+      d.style.top=(oy+e.clientY-sy-(p.type==='sig'?p.h*SC:p.size*SC*0.85))+'px';
+    };
+    d.onpointerup=()=>{drag=false};
+    const hd=d.querySelector('.hd');
+    if(hd){
+      const apply=()=>{d.style.width=p.w*SC+'px';d.style.height=p.h*SC+'px';$('sigh').value=Math.round(p.h)};
+      hd.onpointerdown=e=>{
+        e.stopPropagation();e.preventDefault();
+        const sx0=e.clientX,w0=p.w,top=p.y+p.h;
+        hd.setPointerCapture(e.pointerId);
+        hd.onpointermove=ev=>{p.w=Math.max(20,w0+(ev.clientX-sx0)/SC);p.h=p.w/sig.ratio;p.y=top-p.h;apply()};
+        hd.onpointerup=()=>{hd.onpointermove=null};
+      };
+      d.onwheel=ev=>{ev.preventDefault();const top=p.y+p.h;p.w=Math.max(20,p.w*(ev.deltaY<0?1.08:0.926));p.h=p.w/sig.ratio;p.y=top-p.h;apply()};
+    }
+    d.title=p.type==='sig'?'Chữ ký: kéo để di chuyển; kéo ô vuông góc dưới phải hoặc lăn chuột để đổi kích thước':'Kéo để di chuyển';
+    addDel(d,p);
+    ov.appendChild(d);
+  });
+}
+
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
+  mode=mode===b.dataset.m?null:b.dataset.m;
+  document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('on',x.dataset.m===mode));
+});
+$('cv').onclick=e=>{
+  if(!doc||!mode)return;
+  if(mode==='sig'&&!sig){log('Hãy tải ảnh chữ ký trước.');return}
+  const r=$('cv').getBoundingClientRect();
+  const [x,y]=vp.convertToPdfPoint(e.clientX-r.left,e.clientY-r.top);
+  if(mode==='sig'){const {w,h}=sigDims();pl.push({page:pageNo,type:'sig',x:x-w/2,y:y-h/2,w,h})}
+  else pl.push({page:pageNo,type:mode,x,y,size:11,text:$(mode==='date'?'dv':'tv').value});
+  overlay();
+};
+
+window.autoFill=$('bauto').onclick=async()=>{
+  if(!doc){log('Hãy mở PDF trước.');return}
+  pl=[];const found=[],sigPage={},roles=[],allLines=[];
+  for(let n=1;n<=doc.numPages;n++){
+    const page=await doc.getPage(n);
+    const tc=await page.getTextContent();
+    const lines={};
+    tc.items.filter(i=>i.str).forEach(i=>{(lines[Math.round(i.transform[5]/3)]=lines[Math.round(i.transform[5]/3)]||[]).push(i)});
+    for(const k in lines){
+      const its=lines[k].sort((a,b)=>a.transform[4]-b.transform[4]);
+      let s='',xs=[],xe=[];
+      its.forEach(i=>{
+        const len=i.str.length;
+        [...i.str].forEach((ch,j)=>{
+          const nc=norm(ch);
+          for(const c of nc){if(!c.trim())continue;s+=c;xs.push(i.transform[4]+i.width*j/len);xe.push(i.transform[4]+i.width*(j+1)/len)}
+        });
+      });
+      const base=its[0].transform[5];
+      const size=Math.round(Math.hypot(its[0].transform[2],its[0].transform[3])*10)/10||11;
+      const dm2=/ngay([.…_\-x]*)thang([.…_\-x]*)nam([.…_\-x]*)/.exec(s);
+      if(dm2){
+        const i0=dm2.index,f1s=i0+4,t0=f1s+dm2[1].length,f2s=t0+5,n0=f2s+dm2[2].length,f3s=n0+3;
+        const parts=$('dv').value.split('/');
+        const fit=(t,gap)=>Math.min(size,Math.max(7,(gap-5)/(t.length*0.56)));
+        const slots=[[parts[0],f1s-1,f1s,dm2[1].length,t0,'ngày'],[parts[1],f2s-1,f2s,dm2[2].length,n0,'tháng'],[parts[2],f3s-1,f3s,dm2[3].length,-1,'năm']];
+        slots.forEach(([t,we,fs,fl,nx,name])=>{
+          if(!t)return;
+          let x,sz;
+          if(fl>0){
+            const a=xs[fs],b=xe[fs+fl-1],gap=b-a;
+            sz=fit(t,gap);x=a+Math.max(0,(gap-t.length*0.556*sz)/2);
+            if($('cover').checked&&/x/.test(s.substr(fs,fl)))pl.push({page:n,type:'cover',x:a-0.5,y:base-size*0.25,w:gap+1,h:size*1.1});
+          }else{sz=fit(t,nx>=0?xs[nx]-xe[we]:1e9);x=xe[we]+3}
+          pl.push({page:n,type:'date',x,y:base,size:sz,text:t});
+          found.push('Trang '+n+': dòng "Ngày Tháng Năm" → điền '+name+' '+t);
+        });
+      }
+      const re=/(ngay|gio)[^:]{0,25}:/g;let m;
+      while((m=re.exec(s))){
+        const end=m.index+m[0].length-1;
+        if(/thang/.test(m[0]))continue;
+        if(/\d{1,2}[\/:.]\d{1,2}/.test(s.slice(end+1))){found.push('Trang '+n+': "'+m[0]+'" đã có giá trị, bỏ qua');continue}
+        const kind=m[1]==='ngay'?'date':'time';
+        pl.push({page:n,type:kind,x:xe[end]+4,y:base,size,text:$(kind==='date'?'dv':'tv').value});
+        found.push('Trang '+n+': "'+m[0]+'" → điền '+(kind==='date'?'ngày':'giờ')+', cỡ chữ '+size);
+      }
+      if(sig){
+        allLines.push(n+': '+s);
+        const rr=/giamdoc|thukho|nguoivanchuyen|nguoinhan|nguoilap|ketoan/.exec(s);
+        if(rr)roles.push({page:n,cx:(xs[rr.index]+xe[rr.index+rr[0].length-1])/2,base});
+        const rs=/\(?ky[,.]?(ghi)?ho(va)?ten\)?|chuky|kyten/g;
+        while((m=rs.exec(s))){
+          const {w,h}=sigDims();
+          const cx=(xs[m.index]+xe[m.index+m[0].length-1])/2;pl.push({page:n,type:'sig',x:cx-w/2,y:base-h-6,w,h});sigPage[n]=true;
+          found.push('Trang '+n+': thấy "'+m[0]+'" → đặt chữ ký bên dưới');
+          break;
+        }
+      }
+    }
+  }
+  if(sig&&!Object.keys(sigPage).length){
+    if(roles.length){
+      const {w,h}=sigDims();
+      roles.slice(0,3).forEach(r=>{pl.push({page:r.page,type:'sig',x:r.cx-w/2,y:r.base-h-24,w,h});found.push('Trang '+r.page+': không thấy dòng "(Ký, Họ tên)", đặt tạm chữ ký dưới chức danh, hãy kéo chỉnh')});
+    }else found.push('Không thấy dòng ký tên. Các dòng cuối đọc được:\n'+allLines.slice(-8).join('\n'));
+  }
+  if(!sig)found.push('Chưa có ảnh chữ ký nên chưa đặt chữ ký.');
+  log(found.length?found.join('\n'):'Không tìm thấy dòng Ngày/Giờ nào có dấu ":" (PDF có thể là bản scan).');
+  overlay();
+};
+
+$('bclear').onclick=()=>{pl=[];overlay()};
+
+let sigSrc=null;
+function procSig(){
+  if(!sigSrc)return;
+  const im=sigSrc,k=Math.min(2,1600/im.width);
+  let c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);
+  if($('rmbg').checked){
+    const d=x.getImageData(0,0,c.width,c.height),a=d.data,n=a.length/4,hist=new Uint32Array(256);
+    for(let i=0;i<a.length;i+=4)hist[Math.round(a[i]*0.3+a[i+1]*0.59+a[i+2]*0.11)]++;
+    let acc=0,bg=255;for(let v=0;v<256;v++){acc+=hist[v];if(acc>=n*0.9){bg=v;break}}
+    const sens=+$('sthr').value/100,hi=bg-8-sens*40,lo=hi*0.35,g=1.6-(+$('sdark').value/100)*1.2,ink=$('sink').value;
+    let x0=c.width,y0=c.height,x1=0,y1=0;
+    for(let i=0;i<a.length;i+=4){
+      const b=a[i]*0.3+a[i+1]*0.59+a[i+2]*0.11;
+      const t=Math.min(1,Math.max(0,(hi-b)/Math.max(1,hi-lo)));
+      if(t<=0){a[i+3]=0;continue}
+      a[i+3]=Math.round(255*Math.pow(t,g));
+      if(ink==='black'){a[i]=15;a[i+1]=15;a[i+2]=20}
+      else if(ink==='blue'){a[i]=15;a[i+1]=40;a[i+2]=160}
+      else{a[i]*=0.6;a[i+1]*=0.6;a[i+2]*=0.6}
+      if(a[i+3]>40){const q=i/4,px=q%c.width,py=(q-px)/c.width;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py}
+    }
+    x.putImageData(d,0,0);
+    if(x1>x0&&y1>y0){const m=6,sx=Math.max(0,x0-m),sy=Math.max(0,y0-m),w=Math.min(c.width,x1+m)-sx,h=Math.min(c.height,y1+m)-sy;const c2=document.createElement('canvas');c2.width=w;c2.height=h;c2.getContext('2d').drawImage(c,sx,sy,w,h,0,0,w,h);c=c2}
+  }
+  const url=c.toDataURL('image/png');
+  try{localStorage.setItem('sig',url)}catch(e){}
+  setSig(url);
+  setTimeout(()=>{if(sig)pl.forEach(p=>{if(p.type==='sig')p.h=p.w/sig.ratio});files.forEach((f,i)=>{if(i!==cur&&f.pl&&!f.pl.some(p=>p.type==='sig'))f.pl=null});if(doc){if(pl.some(p=>p.type==='sig'))overlay();else window.autoFill()}},80);
+}
+$('fsig').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{const im=new Image();im.onload=()=>{sigSrc=im;procSig()};im.src=r.result};
+  r.readAsDataURL(f);
+};
+['sdark','sthr'].forEach(id=>$(id).oninput=procSig);
+$('rmbg').onchange=procSig;$('sink').onchange=procSig;
+
+/* nhiều file */
+let files=[],cur=0;
+function setTheme(t){
+  document.documentElement.dataset.theme=t;
+  $('tl').classList.toggle('on',t==='light');$('td').classList.toggle('on',t==='dark');
+  try{localStorage.setItem('theme',t)}catch(e){}
+}
+let savedTheme=null;try{savedTheme=localStorage.getItem('theme')}catch(e){}
+setTheme(savedTheme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
+$('tl').onclick=()=>setTheme('light');$('td').onclick=()=>setTheme('dark');
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+async function buildPdf(b,list){
+  const {PDFDocument,StandardFonts,rgb}=PDFLib;
+  const d=await PDFDocument.load(b);
+  const f=await d.embedFont(StandardFonts.Helvetica);
+  const img=sig&&list.some(p=>p.type==='sig')?await d.embedPng(sig.url):null;
+  const pages=d.getPages();
+  list.forEach(p=>{
+    const pg=pages[p.page-1];
+    if(p.type==='cover')pg.drawRectangle({x:p.x,y:p.y,width:p.w,height:p.h,color:rgb(1,1,1)});
+    else if(p.type==='sig')pg.drawImage(img,{x:p.x,y:p.y,width:p.w,height:p.h});
+    else pg.drawText(p.text,{x:p.x,y:p.y,size:p.size,font:f,color:rgb(0,0,0)});
+  });
+  return d.save();
+}
+function drawList(){
+  const box=$('flist');box.innerHTML='';
+  $('bzip').style.display=files.length>1?'block':'none';
+  if(files.length<2)return;
+  files.forEach((f,i)=>{
+    const b=document.createElement('button');
+    b.textContent=(i===cur?'▶ ':'')+f.name+(f.pl?' ✓':'');
+    b.className=i===cur?'on':'';b.title=f.name;
+    b.style.cssText='text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%';
+    b.onclick=()=>selectFile(i);
+    box.appendChild(b);
+  });
+}
+async function selectFile(i){
+  if(files[cur]&&doc){files[cur].pl=pl;files[cur].page=pageNo}
+  cur=i;const f=files[i];
+  bytes=f.bytes;
+  if(!f.doc)f.doc=await pdfjsLib.getDocument({data:f.bytes.slice()}).promise;
+  doc=f.doc;pageNo=f.page||1;
+  if(f.pl){pl=f.pl;await render();log('Đang xem: '+f.name)}
+  else{pl=[];await render();await window.autoFill();f.pl=pl}
+  drawList();
+}
+async function addFiles(list){
+  files=list.map(x=>({name:x.name,bytes:new Uint8Array(x.buf),doc:null,pl:null,page:1}));
+  doc=null;cur=0;
+  await selectFile(0);
+}
+async function loadPdf(buf,name){await addFiles([{name:name||'pdf-mau.pdf',buf}])}
+async function readPdfs(fl){
+  const arr=[...fl].filter(f=>f.type==='application/pdf'||/pdf$/i.test(f.name));
+  return Promise.all(arr.map(async f=>({name:f.name,buf:await f.arrayBuffer()})));
+}
+$('fpdf').onchange=async e=>{const l=await readPdfs(e.target.files);if(l.length)await addFiles(l);e.target.value=''};
+document.body.ondragover=e=>e.preventDefault();
+document.body.ondrop=async e=>{e.preventDefault();const l=await readPdfs(e.dataTransfer.files);if(l.length)await addFiles(l)};
+$('bsave').onclick=async()=>{
+  if(!doc||!pl.length){log('Chưa có gì để xuất.');return}
+  try{
+    const out=await buildPdf(bytes,pl);
+    const nm=files[cur]?files[cur].name.replace(/\.pdf$/i,''):'tai-lieu';
+    download(new Blob([out],{type:'application/pdf'}),nm+'-da-ky.pdf');
+    log('Đã xuất '+nm+'-da-ky.pdf');
+  }catch(e){log('Lỗi khi xuất: '+e.message)}
+};
+$('bzip').onclick=async()=>{
+  try{
+    const orig=cur;
+    if(doc)files[cur].pl=pl;
+    const zip=new JSZip(),used=new Set();let n=0;
+    for(let i=0;i<files.length;i++){
+      log('Đang xử lý '+(i+1)+'/'+files.length+': '+files[i].name);
+      if(!files[i].pl)await selectFile(i);
+      const list=files[i].pl;
+      if(!list||!list.length)continue;
+      const out=await buildPdf(files[i].bytes,list);
+      let nm=files[i].name.replace(/\.pdf$/i,'')+'-da-ky';
+      if(used.has(nm))nm+='-'+(i+1);
+      used.add(nm);zip.file(nm+'.pdf',out);n++;
+    }
+    await selectFile(orig);
+    if(!n){log('Chưa có gì để xuất.');return}
+    download(await zip.generateAsync({type:'blob'}),'da-ky.zip');
+    log('Đã xuất '+n+'/'+files.length+' file trong da-ky.zip.');
+  }catch(e){log('Lỗi khi xuất: '+e.message)}
+};
+
+$('bsave').onclick=async()=>{
+  if(!doc||!pl.length){log('Chưa có gì để xuất.');return}
+  try{
+    const {PDFDocument,StandardFonts,rgb}=PDFLib;
+    const d=await PDFDocument.load(bytes);
+    const f=await d.embedFont(StandardFonts.Helvetica);
+    const img=sig?await d.embedPng(sig.url):null;
+    const pages=d.getPages();
+    pl.forEach(p=>{
+      const pg=pages[p.page-1];
+      if(p.type==='cover')pg.drawRectangle({x:p.x,y:p.y,width:p.w,height:p.h,color:rgb(1,1,1)});
+      else if(p.type==='sig')pg.drawImage(img,{x:p.x,y:p.y,width:p.w,height:p.h});
+      else pg.drawText(p.text,{x:p.x,y:p.y,size:p.size,font:f,color:rgb(0,0,0)});
+    });
+    const out=await d.save();
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([out],{type:'application/pdf'}));
+    a.download='da-ky.pdf';a.click();
+    log('Đã xuất da-ky.pdf (chữ và ảnh PNG trong suốt ghi thẳng lên PDF gốc).');
+  }catch(e){log('Lỗi khi xuất: '+e.message)}
+};
+</script>
+</body>
+</html>
