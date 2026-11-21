@@ -94,9 +94,14 @@ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/p
 const SC=1.4;
 let bytes=null,doc=null,pageNo=1,vp=null,pl=[],sig=null,mode=null;
 const pad=n=>String(n).padStart(2,'0');
-const now=new Date();
-$('dv').value=pad(now.getDate())+'/'+pad(now.getMonth()+1)+'/'+now.getFullYear();
-$('tv').value=pad(now.getHours())+':'+pad(now.getMinutes());
+let dvEdit=false,tvEdit=false;
+function refreshNow(){
+const n=new Date();
+if(!dvEdit)$('dv').value=pad(n.getDate())+'/'+pad(n.getMonth()+1)+'/'+n.getFullYear();
+if(!tvEdit)$('tv').value=pad(n.getHours())+':'+pad(n.getMinutes());
+}
+refreshNow();
+$('dv').oninput=()=>{dvEdit=true};$('tv').oninput=()=>{tvEdit=true};
 const log=t=>{$('log').textContent=t};
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();
 
@@ -107,47 +112,6 @@ function setSig(url){
   im.onload=()=>{sig={url,ratio:im.width/im.height};$('sigprev').src=url;$('sigprev').style.display='block'};
   im.src=url;
 }
-$('fsig').onchange=e=>{
-  const f=e.target.files[0];if(!f)return;
-  const r=new FileReader();
-  r.onload=()=>{
-    const im=new Image();
-    im.onload=()=>{
-      let c=document.createElement('canvas');
-      const k=Math.min(1,1600/im.width);
-      c.width=im.width*k;c.height=im.height*k;
-      const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);
-      if($('rmbg').checked){
-        const d=x.getImageData(0,0,c.width,c.height),a=d.data;
-        let x0=c.width,y0=c.height,x1=0,y1=0;
-        for(let i=0;i<a.length;i+=4){
-          const b=(a[i]+a[i+1]+a[i+2])/3;
-          const t=Math.min(1,Math.max(0,(225-b)/110));
-          if(t<=0){a[i+3]=0;continue}
-          a[i+3]=Math.round(255*Math.sqrt(t));
-          a[i]*=0.6;a[i+1]*=0.6;a[i+2]*=0.6;
-          if(a[i+3]>40){const q=i/4,px=q%c.width,py=(q-px)/c.width;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py}
-        }
-        x.putImageData(d,0,0);
-        if(x1>x0&&y1>y0){const m=6,sx=Math.max(0,x0-m),sy=Math.max(0,y0-m),w=Math.min(c.width,x1+m)-sx,h=Math.min(c.height,y1+m)-sy;const c2=document.createElement('canvas');c2.width=w;c2.height=h;c2.getContext('2d').drawImage(c,sx,sy,w,h,0,0,w,h);c=c2}
-      }
-      const url=c.toDataURL('image/png');
-      try{localStorage.setItem('sig',url)}catch(e){}
-      setSig(url);
-    };
-    im.src=r.result;
-  };
-  r.readAsDataURL(f);
-};
-
-async function loadPdf(buf){
-  bytes=new Uint8Array(buf);
-  doc=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
-  pl=[];pageNo=1;
-  await render();
-  await window.autoFill();
-}
-$('fpdf').onchange=async e=>{const f=e.target.files[0];if(f)loadPdf(await f.arrayBuffer())};
 
 $('bsample').onclick=async()=>{
   const {PDFDocument,StandardFonts,rgb}=PDFLib;
@@ -285,6 +249,7 @@ document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{
 });
 $('cv').onclick=e=>{
   if(!doc||!mode)return;
+refreshNow();
   if(mode==='sig'&&!sig){log('Hãy tải ảnh chữ ký trước.');return}
   const r=$('cv').getBoundingClientRect();
   const [x,y]=vp.convertToPdfPoint(e.clientX-r.left,e.clientY-r.top);
@@ -295,7 +260,8 @@ $('cv').onclick=e=>{
 
 window.autoFill=$('bauto').onclick=async()=>{
   if(!doc){log('Hãy mở PDF trước.');return}
-  pl=[];const found=[],sigPage={},roles=[],allLines=[],LLp={};
+refreshNow();
+  pl=[];const found=[],sigPage={},allLines=[],LLp={};
   for(let n=1;n<=doc.numPages;n++){
     const page=await doc.getPage(n);
     const tc=await page.getTextContent();
@@ -356,13 +322,8 @@ window.autoFill=$('bauto').onclick=async()=>{
       });
     }
   }
-  if(sig&&!Object.keys(sigPage).length){
-    if(roles.length){
-      const {w,h}=sigDims();
-      roles.slice(0,3).forEach(r=>{pl.push({page:r.page,type:'sig',x:r.cx-w/2,y:r.base-h-24,w,h});found.push('Trang '+r.page+': không thấy dòng "(Ký, Họ tên)", đặt tạm chữ ký dưới chức danh, hãy kéo chỉnh')});
-    }else found.push('Không thấy dòng ký tên. Các dòng cuối đọc được:\n'+allLines.slice(-8).join('\n'));
-  }
-  if(!sig)found.push('Chưa có ảnh chữ ký nên chưa đặt chữ ký.');
+  if(sig&&!Object.keys(sigPage).length)found.push('Không thấy dòng ký tên. Các dòng cuối đọc được:\n'+allLines.slice(-8).join('\n'));
+if(!sig)found.push('Chưa có ảnh chữ ký nên chưa đặt chữ ký.');
   log(found.length?found.join('\n'):'Không tìm thấy dòng Ngày/Giờ nào có dấu ":" (PDF có thể là bản scan).');
   overlay();
 };
@@ -501,28 +462,6 @@ $('bzip').onclick=async()=>{
     if(!n){log('Chưa có gì để xuất.');return}
     download(await zip.generateAsync({type:'blob'}),'da-ky.zip');
     log('Đã xuất '+n+'/'+files.length+' file trong da-ky.zip.');
-  }catch(e){log('Lỗi khi xuất: '+e.message)}
-};
-
-$('bsave').onclick=async()=>{
-  if(!doc||!pl.length){log('Chưa có gì để xuất.');return}
-  try{
-    const {PDFDocument,StandardFonts,rgb}=PDFLib;
-    const d=await PDFDocument.load(bytes);
-    const f=await d.embedFont(StandardFonts.Helvetica);
-    const img=sig?await d.embedPng(sig.url):null;
-    const pages=d.getPages();
-    pl.forEach(p=>{
-      const pg=pages[p.page-1];
-      if(p.type==='cover')pg.drawRectangle({x:p.x,y:p.y,width:p.w,height:p.h,color:rgb(1,1,1)});
-      else if(p.type==='sig')pg.drawImage(img,{x:p.x,y:p.y,width:p.w,height:p.h});
-      else pg.drawText(p.text,{x:p.x,y:p.y,size:p.size,font:f,color:rgb(0,0,0)});
-    });
-    const out=await d.save();
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([out],{type:'application/pdf'}));
-    a.download='da-ky.pdf';a.click();
-    log('Đã xuất da-ky.pdf (chữ và ảnh PNG trong suốt ghi thẳng lên PDF gốc).');
   }catch(e){log('Lỗi khi xuất: '+e.message)}
 };
 </script>
