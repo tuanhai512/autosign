@@ -69,6 +69,7 @@ label{font-size:13px;display:flex;gap:6px;align-items:center}
  </div>
  <div>
   <h2>Bước 3: kiểm tra, kéo chỉnh nếu lệch</h2>
+  <label title="Khi tài liệu có nhiều cột ký cạnh nhau (bảng Đại diện / Vận chuyển / Thủ kho...), chọn cột nào được đặt chữ ký">Nếu có nhiều cột ký: <select id="sigcol" style="font:inherit;padding:3px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:6px"><option value="left">Chỉ cột trái</option><option value="right">Chỉ cột phải</option><option value="all">Tất cả các cột</option></select></label>
   <button id="bauto" title="Tìm lại các ô ngày, giờ, chữ ký và điền lại từ đầu (mất các chỉnh tay)" class="p" style="width:100%">Điền lại tự động</button>
   <details style="margin-top:8px"><summary>Đặt tay khi tự động bỏ sót</summary><p class="m" style="margin:6px 0 4px">Chọn loại rồi click lên trang:</p>
   <div class="row"><button data-m="date" title="Bấm nút này rồi click lên trang để điền ngày">Ngày</button><button data-m="time" title="Bấm nút này rồi click lên trang để điền giờ">Giờ</button><button data-m="sig" title="Bấm nút này rồi click lên trang để đặt chữ ký">Chữ ký</button></div></details>
@@ -174,6 +175,58 @@ async function render(){
 $('prev').onclick=()=>{if(doc&&pageNo>1){pageNo--;render()}};
 $('next').onclick=()=>{if(doc&&pageNo<doc.numPages){pageNo++;render()}};
 
+function tableCols(L){
+  const sg=(l,idx)=>{let a=idx,b=idx;while(a>0&&l.xs[a]-l.xe[a-1]<15)a--;while(b<l.xs.length-1&&l.xs[b+1]-l.xe[b]<15)b++;return (l.xs[a]+l.xe[b])/2};
+  const hdr=[];
+  L.forEach(l=>{let m;const a=/daidien|thukho|nguoivanchuyen|nguoinhan|nguoilap|ketoan|giamdoc/g;while((m=a.exec(l.s)))hdr.push({base:l.base,cx:sg(l,m.index)})});
+  let best=[];
+  hdr.forEach(a=>{const g=hdr.filter(b=>Math.abs(b.base-a.base)<3);if(g.length>best.length)best=g});
+  return best.length>=2?best.map(c=>c.cx).sort((p,q)=>p-q):[];
+}
+function filterCols(list,LLp,pref){
+  if(pref==='all')return {list,skipped:0};
+  let skipped=0;
+  for(const n in LLp){
+    const cols=tableCols(LLp[n]);
+    if(cols.length<2)continue;
+    const mids=cols.slice(1).map((c,i)=>(cols[i]+c)/2);
+    const keep=pref==='right'?cols.length-1:0;
+    const rm=list.filter(p=>p.page===+n&&(p.type==='date'||p.type==='time'||p.type==='cover')&&mids.filter(m=>p.x>m).length!==keep);
+    skipped+=rm.filter(p=>p.type!=='cover').length;
+    list=list.filter(p=>!rm.includes(p));
+  }
+  return {list,skipped};
+}
+function planSig(L,pref,w,h){
+  const out=[],hdr=[],lab=[],cons=new Set();
+  const seg=(l,idx)=>{let a=idx,b=idx;while(a>0&&l.xs[a]-l.xe[a-1]<15)a--;while(b<l.xs.length-1&&l.xs[b+1]-l.xe[b]<15)b++;return (l.xs[a]+l.xe[b])/2};
+  L.forEach(l=>{
+    let m;
+    const a=/daidien|thukho|nguoivanchuyen|nguoinhan|nguoilap|ketoan|giamdoc/g;
+    while((m=a.exec(l.s)))hdr.push({base:l.base,cx:seg(l,m.index)});
+    const b=/\(?ky[,.]?(ghi(ro)?)?ho(va)?ten\)?|chuky|kyten/g;
+    while((m=b.exec(l.s)))lab.push({base:l.base,cx:(l.xs[m.index]+l.xe[m.index+m[0].length-1])/2});
+  });
+  const groupBy=arr=>{const g=[];arr.forEach(a=>{const x=g.find(q=>Math.abs(q.base-a.base)<3);x?x.a.push(a):g.push({base:a.base,a:[a]})});return g};
+  const pick=cols=>{cols.sort((p,q)=>p.cx-q.cx);return pref==='right'?[cols[cols.length-1]]:pref==='all'?cols:[cols[0]]};
+  groupBy(hdr).filter(g=>g.a.length>=2).forEach(g=>{
+    const cols=g.a.slice().sort((p,q)=>p.cx-q.cx);
+    const lo=cols[0].cx-100,hi=cols[cols.length-1].cx+100;
+    lab.forEach((l,i)=>{if(l.base<g.base&&l.base>=g.base-26&&l.cx>lo&&l.cx<hi)cons.add(i)});
+    pick(cols.slice()).forEach(c=>{
+      const i=cols.indexOf(c);
+      const left=i>0?(cols[i-1].cx+c.cx)/2:c.cx-80,right=i<cols.length-1?(cols[i+1].cx+c.cx)/2:c.cx+80;
+      let low=g.base;
+      L.forEach(l=>{if(l.base<g.base&&l.base>=g.base-26&&l.xs.some(x=>x>left&&x<right)&&l.base<low)low=l.base});
+      out.push({x:c.cx-w/2,y:low-8-h,why:'bảng nhiều cột ký → đặt chữ ký dưới tiêu đề cột '+(i+1)+'/'+cols.length});
+    });
+  });
+  groupBy(lab.filter((l,i)=>!cons.has(i))).forEach(g=>{
+    pick(g.a.slice()).forEach(l=>out.push({x:l.cx-w/2,y:l.base-h-6,why:'thấy dòng ký tên → đặt chữ ký bên dưới'}));
+  });
+  if(!out.length)hdr.slice(0,3).forEach(r=>out.push({x:r.cx-w/2,y:r.base-h-24,why:'không thấy dòng "(Ký, Họ tên)", đặt tạm chữ ký dưới chức danh, hãy kéo chỉnh'}));
+  return out;
+}
 function sigDims(){const h=+$('sigh').value;return{h,w:h*(sig?sig.ratio:3)}}
 
 function addDel(d,p){
@@ -242,7 +295,7 @@ $('cv').onclick=e=>{
 
 window.autoFill=$('bauto').onclick=async()=>{
   if(!doc){log('Hãy mở PDF trước.');return}
-  pl=[];const found=[],sigPage={},roles=[],allLines=[];
+  pl=[];const found=[],sigPage={},roles=[],allLines=[],LLp={};
   for(let n=1;n<=doc.numPages;n++){
     const page=await doc.getPage(n);
     const tc=await page.getTextContent();
@@ -260,6 +313,7 @@ window.autoFill=$('bauto').onclick=async()=>{
       });
       const base=its[0].transform[5];
       const size=Math.round(Math.hypot(its[0].transform[2],its[0].transform[3])*10)/10||11;
+      (LLp[n]=LLp[n]||[]).push({base,s,xs,xe});
       const dm2=/ngay([.…_\-x]*)thang([.…_\-x]*)nam([.…_\-x]*)/.exec(s);
       if(dm2){
         const i0=dm2.index,f1s=i0+4,t0=f1s+dm2[1].length,f2s=t0+5,n0=f2s+dm2[2].length,f3s=n0+3;
@@ -289,16 +343,17 @@ window.autoFill=$('bauto').onclick=async()=>{
       }
       if(sig){
         allLines.push(n+': '+s);
-        const rr=/giamdoc|thukho|nguoivanchuyen|nguoinhan|nguoilap|ketoan/.exec(s);
-        if(rr)roles.push({page:n,cx:(xs[rr.index]+xe[rr.index+rr[0].length-1])/2,base});
-        const rs=/\(?ky[,.]?(ghi)?ho(va)?ten\)?|chuky|kyten/g;
-        while((m=rs.exec(s))){
-          const {w,h}=sigDims();
-          const cx=(xs[m.index]+xe[m.index+m[0].length-1])/2;pl.push({page:n,type:'sig',x:cx-w/2,y:base-h-6,w,h});sigPage[n]=true;
-          found.push('Trang '+n+': thấy "'+m[0]+'" → đặt chữ ký bên dưới');
-          break;
-        }
       }
+    }
+  }
+  {const r=filterCols(pl,LLp,$('sigcol').value);pl=r.list;if(r.skipped)found.push('Bỏ qua '+r.skipped+' ô ngày/giờ ở cột không chọn (chọn "Tất cả các cột" nếu cần điền cả hai bên)')}
+  if(sig){
+    const {w,h}=sigDims();
+    for(const n in LLp){
+      planSig(LLp[n],$('sigcol').value,w,h).forEach(p=>{
+        pl.push({page:+n,type:'sig',x:p.x,y:p.y,w,h});sigPage[n]=true;
+        found.push('Trang '+n+': '+p.why);
+      });
     }
   }
   if(sig&&!Object.keys(sigPage).length){
@@ -322,18 +377,20 @@ function procSig(){
   const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);
   if($('rmbg').checked){
     const d=x.getImageData(0,0,c.width,c.height),a=d.data,n=a.length/4,hist=new Uint32Array(256);
+    let nt=0;for(let i=3;i<a.length;i+=4)if(a[i]<200)nt++;
+    const hasA=nt>n*0.02;
     for(let i=0;i<a.length;i+=4)hist[Math.round(a[i]*0.3+a[i+1]*0.59+a[i+2]*0.11)]++;
     let acc=0,bg=255;for(let v=0;v<256;v++){acc+=hist[v];if(acc>=n*0.9){bg=v;break}}
     const sens=+$('sthr').value/100,hi=bg-8-sens*40,lo=hi*0.35,g=1.6-(+$('sdark').value/100)*1.2,ink=$('sink').value;
     let x0=c.width,y0=c.height,x1=0,y1=0;
     for(let i=0;i<a.length;i+=4){
       const b=a[i]*0.3+a[i+1]*0.59+a[i+2]*0.11;
-      const t=Math.min(1,Math.max(0,(hi-b)/Math.max(1,hi-lo)));
+      const t=hasA?a[i+3]/255:Math.min(1,Math.max(0,(hi-b)/Math.max(1,hi-lo)));
       if(t<=0){a[i+3]=0;continue}
       a[i+3]=Math.round(255*Math.pow(t,g));
       if(ink==='black'){a[i]=15;a[i+1]=15;a[i+2]=20}
       else if(ink==='blue'){a[i]=15;a[i+1]=40;a[i+2]=160}
-      else{a[i]*=0.6;a[i+1]*=0.6;a[i+2]*=0.6}
+      else if(!hasA){a[i]*=0.6;a[i+1]*=0.6;a[i+2]*=0.6}
       if(a[i+3]>40){const q=i/4,px=q%c.width,py=(q-px)/c.width;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py}
     }
     x.putImageData(d,0,0);
@@ -363,6 +420,8 @@ function setTheme(t){
 let savedTheme=null;try{savedTheme=localStorage.getItem('theme')}catch(e){}
 setTheme(savedTheme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
 $('tl').onclick=()=>setTheme('light');$('td').onclick=()=>setTheme('dark');
+try{const sc=localStorage.getItem('sigcol');if(sc)$('sigcol').value=sc}catch(e){}
+$('sigcol').onchange=()=>{try{localStorage.setItem('sigcol',$('sigcol').value)}catch(e){}files.forEach((f,i)=>{if(i!==cur)f.pl=null});if(doc)window.autoFill()};
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
 async function buildPdf(b,list){
   const {PDFDocument,StandardFonts,rgb}=PDFLib;
