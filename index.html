@@ -439,8 +439,8 @@ $('bsave').onclick=async()=>{
   try{
     const out=await buildPdf(bytes,pl);
     const nm=files[cur]?files[cur].name.replace(/\.pdf$/i,''):'tai-lieu';
-    download(new Blob([out],{type:'application/pdf'}),nm+'-da-ky.pdf');
-    log('Đã xuất '+nm+'-da-ky.pdf');
+    download(new Blob([out],{type:'application/pdf'}),nm+'-signed.pdf');
+    log('Đã xuất '+nm+'-signed.pdf');
   }catch(e){log('Lỗi khi xuất: '+e.message)}
 };
 $('bzip').onclick=async()=>{
@@ -454,14 +454,14 @@ $('bzip').onclick=async()=>{
       const list=files[i].pl;
       if(!list||!list.length)continue;
       const out=await buildPdf(files[i].bytes,list);
-      let nm=files[i].name.replace(/\.pdf$/i,'')+'-da-ky';
+      let nm=files[i].name.replace(/\.pdf$/i,'')+'-signed';
       if(used.has(nm))nm+='-'+(i+1);
       used.add(nm);zip.file(nm+'.pdf',out);n++;
     }
     await selectFile(orig);
     if(!n){log('Chưa có gì để xuất.');return}
-    download(await zip.generateAsync({type:'blob'}),'da-ky.zip');
-    log('Đã xuất '+n+'/'+files.length+' file trong da-ky.zip.');
+    download(await zip.generateAsync({type:'blob'}),'signed.zip');
+    log('Đã xuất '+n+'/'+files.length+' file trong signed.zip.');
   }catch(e){log('Lỗi khi xuất: '+e.message)}
 };
 </script>
