@@ -161,8 +161,53 @@ function filterCols(list,LLp,pref){
   }
   return {list,skipped};
 }
-function planSig(L,pref,ratio){
+async function readSigningRules(page){
+  const {OPS:O}=pdfjsLib, list=await page.getOperatorList();
+  const h=[],v=[],stack=[]; let m=[1,0,0,1,0,0];
+  const point=(x,y)=>pdfjsLib.Util.applyTransform([x,y],m);
+  const line=(a,b)=>{
+    if(!a||!b)return;
+    if(Math.abs(a[1]-b[1])<1&&Math.abs(a[0]-b[0])>10)h.push([a[1],Math.min(a[0],b[0]),Math.max(a[0],b[0])]);
+    if(Math.abs(a[0]-b[0])<1&&Math.abs(a[1]-b[1])>10)v.push([a[0],Math.min(a[1],b[1]),Math.max(a[1],b[1])]);
+  };
+  list.fnArray.forEach((op,i)=>{
+    const a=list.argsArray[i];
+    if(op===O.save)stack.push(m);
+    if(op===O.restore)m=stack.pop()||m;
+    if(op===O.transform)m=pdfjsLib.Util.transform(m,a);
+    if(op!==O.constructPath)return;
+    let k=0,last,start;
+    for(const kind of a[0]){
+      const [x,y,w,z]=a[1].slice(k,k+4);
+      if(kind===O.rectangle){const p=[point(x,y),point(x+w,y),point(x+w,y+z),point(x,y+z)];p.forEach((q,j)=>line(q,p[(j+1)%4]));k+=4;last=start=null;}
+      else if(kind===O.moveTo){last=start=point(x,y);k+=2;}
+      else if(kind===O.lineTo){const p=point(x,y);line(last,p);last=p;k+=2;}
+      else if(kind===O.closePath){line(last,start);last=start;}
+      else if(kind===O.curveTo){last=point(a[1][k+4],a[1][k+5]);k+=6;}
+      else if(kind===O.curveTo2||kind===O.curveTo3){last=point(w,z);k+=4;}
+    }
+  });
+  return {h,v};
+}
+function fitSigningBox(rules,L,cx,top,ratio){
+  if(!rules)return null;
+  const rows=[...new Set(rules.h.filter(([y,l,r])=>y<=top+10&&y>=top-200&&l<cx&&r>cx).map(([y])=>Math.round(y)))].sort((a,b)=>b-a);
+  for(let i=0;i+1<rows.length;i++){
+    const y1=rows[i],y0=rows[i+1]; if(top-y1>48||y1-y0<18)continue;
+    const sides=rules.v.filter(([,lo,hi])=>lo<=y0+2&&hi>=y1-2).map(([x])=>x);
+    const l=Math.max(...sides.filter(x=>x<cx-4)),r=Math.min(...sides.filter(x=>x>cx+4));
+    if(!Number.isFinite(l+r)||r-l<20)continue;
+    if(![y0,y1].every(y=>rules.h.some(([yy,a,b])=>Math.abs(yy-y)<2&&a<=l+2&&b>=r-2)))continue;
+    if(L.some(q=>q.base>y0+2&&q.base<y1-2&&q.xs.some(x=>x>l+3&&x<r-3)))continue;
+    const h=0.9*Math.min(y1-y0,(r-l)/ratio),w=h*ratio;
+    return {x:(l+r-w)/2,y:(y0+y1-h)/2,w,h};
+  }
+  return null;
+}
+function planSig(L,pref,ratio,rules){
   const place=(cx,top,left,right,why)=>{
+    const fitted=fitSigningBox(rules,L,cx,top,ratio);
+    if(fitted)return {...fitted,why};
     const dates=L.filter(q=>q.base>top&&q.base-top<=100&&/ngay.*thang.*nam/.test(q.s)&&q.xs[0]<=cx+12&&q.xe.at(-1)>=cx-12);
     dates.sort((a,b)=>a.base-b.base);
     const date=dates[0];
@@ -170,7 +215,7 @@ function planSig(L,pref,ratio){
     const usableWidth=Math.max(0,2*half-12);
     const dateWidth=date?date.xe.at(-1)-date.xs[0]:0;
     // Increase only when the signing column has space beyond the reference line.
-    const target=dateWidth>0?Math.min(dateWidth*1.15,usableWidth*0.85):Math.min(150,usableWidth*0.75);
+    const target=dateWidth>0?Math.min(dateWidth*0.8,usableWidth*0.85):Math.min(150,usableWidth*0.75);
     const below=L.filter(q=>q.base<top&&q.xs.some(x=>x>left&&x<right));
     const gap=top-Math.max(4,...below.map(q=>q.base+10));
     const h=Math.min(110,target/ratio,Math.max(0,gap-6));
@@ -275,10 +320,11 @@ refreshNow();
 window.autoFill=$('bauto').onclick=async()=>{
   if(!doc){log('Hãy mở PDF trước.');return}
 refreshNow();
-  pl=[];const found=[],sigPage={},allLines=[],LLp={};
+  pl=[];const found=[],sigPage={},allLines=[],LLp={},rulesByPage={};
   for(let n=1;n<=doc.numPages;n++){
     const page=await doc.getPage(n);
     const tc=await page.getTextContent();
+    if(sig)try{rulesByPage[n]=await readSigningRules(page)}catch(error){console.warn("Cannot read signing box",error)}
     const lines={};
     tc.items.filter(i=>i.str).forEach(i=>{(lines[Math.round(i.transform[5]/3)]=lines[Math.round(i.transform[5]/3)]||[]).push(i)});
     for(const k in lines){
@@ -329,7 +375,7 @@ refreshNow();
   {const r=filterCols(pl,LLp,$('sigcol').value);pl=r.list;if(r.skipped)found.push('Bỏ qua '+r.skipped+' ô ngày/giờ ở cột không chọn (chọn "Tất cả các cột" nếu cần điền cả hai bên)')}
   if(sig){
     for(const n in LLp){
-      planSig(LLp[n],$('sigcol').value,sig.ratio).forEach(p=>{
+      planSig(LLp[n],$('sigcol').value,sig.ratio,rulesByPage[n]).forEach(p=>{
         pl.push({page:+n,type:'sig',x:p.x,y:p.y,w:p.w,h:p.h});sigPage[n]=true;
         found.push('Trang '+n+': '+p.why);
       });
