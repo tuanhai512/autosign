@@ -166,11 +166,14 @@ function planSig(L,pref,ratio){
     const dates=L.filter(q=>q.base>top&&q.base-top<=100&&/ngay.*thang.*nam/.test(q.s)&&q.xs[0]<=cx+12&&q.xe.at(-1)>=cx-12);
     dates.sort((a,b)=>a.base-b.base);
     const date=dates[0];
-    const target=date?1.15*(date.xe.at(-1)-date.xs[0]):175;
     const half=Math.min(cx-left,right-cx);
+    const usableWidth=Math.max(0,2*half-12);
+    const dateWidth=date?date.xe.at(-1)-date.xs[0]:0;
+    // Increase only when the signing column has space beyond the reference line.
+    const target=dateWidth>0?Math.min(dateWidth*1.15,usableWidth*0.85):Math.min(150,usableWidth*0.75);
     const below=L.filter(q=>q.base<top&&q.xs.some(x=>x>left&&x<right));
     const gap=top-Math.max(4,...below.map(q=>q.base+10));
-    const h=Math.min(140,target/ratio,2*half/ratio,gap);
+    const h=Math.min(110,target/ratio,Math.max(0,gap-6));
     return h>0?{x:cx-h*ratio/2,y:top-h,w:h*ratio,h,why}:null;
   };
   const out=[],hdr=[],lab=[],cons=new Set();
@@ -202,7 +205,7 @@ function planSig(L,pref,ratio){
   if(!out.length)hdr.slice(0,3).forEach(r=>out.push(place(r.cx,r.base-24,r.cx-105,r.cx+105,'không thấy dòng "(Ký, Họ tên)", đặt tạm chữ ký dưới chức danh, hãy kéo chỉnh')));
   return out.filter(Boolean);
 }
-function sigDims(){const ratio=sig?sig.ratio:3;const h=Math.min(175,175/ratio);return{h,w:h*ratio}}
+function sigDims(){const ratio=sig?sig.ratio:3;const h=Math.min(90,135/ratio);return{h,w:h*ratio}}
 
 function addDel(d,p){
   const b=document.createElement('button');b.className='del';b.textContent='×';b.title='Xóa';b.setAttribute('aria-label','Xóa');
