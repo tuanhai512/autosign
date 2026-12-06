@@ -166,7 +166,7 @@ function planSig(L,pref,ratio){
     const dates=L.filter(q=>q.base>top&&q.base-top<=100&&/ngay.*thang.*nam/.test(q.s)&&q.xs[0]<=cx+12&&q.xe.at(-1)>=cx-12);
     dates.sort((a,b)=>a.base-b.base);
     const date=dates[0];
-    const target=date?0.9*(date.xe.at(-1)-date.xs[0]):140;
+    const target=date?1.15*(date.xe.at(-1)-date.xs[0]):175;
     const half=Math.min(cx-left,right-cx);
     const below=L.filter(q=>q.base<top&&q.xs.some(x=>x>left&&x<right));
     const gap=top-Math.max(4,...below.map(q=>q.base+10));
@@ -197,12 +197,12 @@ function planSig(L,pref,ratio){
     });
   });
   groupBy(lab.filter((l,i)=>!cons.has(i))).forEach(g=>{
-    pick(g.a.slice()).forEach(l=>out.push(place(l.cx,l.base-6,l.cx-85,l.cx+85,'thấy dòng ký tên → đặt chữ ký bên dưới')));
+    pick(g.a.slice()).forEach(l=>out.push(place(l.cx,l.base-6,l.cx-105,l.cx+105,'thấy dòng ký tên → đặt chữ ký bên dưới')));
   });
-  if(!out.length)hdr.slice(0,3).forEach(r=>out.push(place(r.cx,r.base-24,r.cx-85,r.cx+85,'không thấy dòng "(Ký, Họ tên)", đặt tạm chữ ký dưới chức danh, hãy kéo chỉnh')));
+  if(!out.length)hdr.slice(0,3).forEach(r=>out.push(place(r.cx,r.base-24,r.cx-105,r.cx+105,'không thấy dòng "(Ký, Họ tên)", đặt tạm chữ ký dưới chức danh, hãy kéo chỉnh')));
   return out.filter(Boolean);
 }
-function sigDims(){const ratio=sig?sig.ratio:3;const h=Math.min(140,140/ratio);return{h,w:h*ratio}}
+function sigDims(){const ratio=sig?sig.ratio:3;const h=Math.min(175,175/ratio);return{h,w:h*ratio}}
 
 function addDel(d,p){
   const b=document.createElement('button');b.className='del';b.textContent='×';b.title='Xóa';b.setAttribute('aria-label','Xóa');
