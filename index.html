@@ -161,7 +161,18 @@ function filterCols(list,LLp,pref){
   }
   return {list,skipped};
 }
-function planSig(L,pref,w,h){
+function planSig(L,pref,ratio){
+  const place=(cx,top,left,right,why)=>{
+    const dates=L.filter(q=>q.base>top&&q.base-top<=100&&/ngay.*thang.*nam/.test(q.s)&&q.xs[0]<=cx+12&&q.xe.at(-1)>=cx-12);
+    dates.sort((a,b)=>a.base-b.base);
+    const date=dates[0];
+    const target=date?0.9*(date.xe.at(-1)-date.xs[0]):140;
+    const half=Math.min(cx-left,right-cx);
+    const below=L.filter(q=>q.base<top&&q.xs.some(x=>x>left&&x<right));
+    const gap=top-Math.max(4,...below.map(q=>q.base+10));
+    const h=Math.min(140,target/ratio,2*half/ratio,gap);
+    return h>0?{x:cx-h*ratio/2,y:top-h,w:h*ratio,h,why}:null;
+  };
   const out=[],hdr=[],lab=[],cons=new Set();
   const seg=(l,idx)=>{let a=idx,b=idx;while(a>0&&l.xs[a]-l.xe[a-1]<15)a--;while(b<l.xs.length-1&&l.xs[b+1]-l.xe[b]<15)b++;return (l.xs[a]+l.xe[b])/2};
   L.forEach(l=>{
@@ -182,16 +193,16 @@ function planSig(L,pref,w,h){
       const left=i>0?(cols[i-1].cx+c.cx)/2:c.cx-80,right=i<cols.length-1?(cols[i+1].cx+c.cx)/2:c.cx+80;
       let low=g.base;
       L.forEach(l=>{if(l.base<g.base&&l.base>=g.base-26&&l.xs.some(x=>x>left&&x<right)&&l.base<low)low=l.base});
-      out.push({x:c.cx-w/2,y:low-8-h,why:'bảng nhiều cột ký → đặt chữ ký dưới tiêu đề cột '+(i+1)+'/'+cols.length});
+      out.push(place(c.cx,low-8,left,right,'bảng nhiều cột ký → đặt chữ ký dưới tiêu đề cột '+(i+1)+'/'+cols.length));
     });
   });
   groupBy(lab.filter((l,i)=>!cons.has(i))).forEach(g=>{
-    pick(g.a.slice()).forEach(l=>out.push({x:l.cx-w/2,y:l.base-h-6,why:'thấy dòng ký tên → đặt chữ ký bên dưới'}));
+    pick(g.a.slice()).forEach(l=>out.push(place(l.cx,l.base-6,l.cx-85,l.cx+85,'thấy dòng ký tên → đặt chữ ký bên dưới')));
   });
-  if(!out.length)hdr.slice(0,3).forEach(r=>out.push({x:r.cx-w/2,y:r.base-h-24,why:'không thấy dòng "(Ký, Họ tên)", đặt tạm chữ ký dưới chức danh, hãy kéo chỉnh'}));
-  return out;
+  if(!out.length)hdr.slice(0,3).forEach(r=>out.push(place(r.cx,r.base-24,r.cx-85,r.cx+85,'không thấy dòng "(Ký, Họ tên)", đặt tạm chữ ký dưới chức danh, hãy kéo chỉnh')));
+  return out.filter(Boolean);
 }
-function sigDims(){const h=+$('sigh').value;return{h,w:h*(sig?sig.ratio:3)}}
+function sigDims(){const ratio=sig?sig.ratio:3;const h=Math.min(140,140/ratio);return{h,w:h*ratio}}
 
 function addDel(d,p){
   const b=document.createElement('button');b.className='del';b.textContent='×';b.title='Xóa';b.setAttribute('aria-label','Xóa');
@@ -314,10 +325,9 @@ refreshNow();
   }
   {const r=filterCols(pl,LLp,$('sigcol').value);pl=r.list;if(r.skipped)found.push('Bỏ qua '+r.skipped+' ô ngày/giờ ở cột không chọn (chọn "Tất cả các cột" nếu cần điền cả hai bên)')}
   if(sig){
-    const {w,h}=sigDims();
     for(const n in LLp){
-      planSig(LLp[n],$('sigcol').value,w,h).forEach(p=>{
-        pl.push({page:+n,type:'sig',x:p.x,y:p.y,w,h});sigPage[n]=true;
+      planSig(LLp[n],$('sigcol').value,sig.ratio).forEach(p=>{
+        pl.push({page:+n,type:'sig',x:p.x,y:p.y,w:p.w,h:p.h});sigPage[n]=true;
         found.push('Trang '+n+': '+p.why);
       });
     }
