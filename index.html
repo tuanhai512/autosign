@@ -75,7 +75,7 @@ label{font-size:13px;display:flex;gap:6px;align-items:center}
   <div class="row"><button data-m="date" title="Bấm nút này rồi click lên trang để điền ngày">Ngày</button><button data-m="time" title="Bấm nút này rồi click lên trang để điền giờ">Giờ</button><button data-m="sig" title="Bấm nút này rồi click lên trang để đặt chữ ký">Chữ ký</button></div></details>
   <p class="m" style="margin-top:6px">Kéo để di chuyển. Kéo ô vuông ở góc dưới phải hoặc lăn chuột trên chữ ký để đổi kích thước. Rê chuột vào ô đã điền để thấy nút × xóa.</p>
  </div>
- <div id="flist" style="display:flex;flex-direction:column;gap:4px;max-height:170px;overflow:auto"></div><button id="bsave" title="Ghi ngày giờ và chữ ký vào PDF gốc và tải về máy" class="p" style="width:100%">Tải PDF đã ký</button><button id="bzip" class="p" style="width:100%;display:none" title="Tải tất cả các file đã điền trong một file ZIP">Tải tất cả (ZIP)</button><button id="bclear" title="Xóa tất cả ngày, giờ, chữ ký đã điền trên mọi trang" style="width:100%">Xóa chữ đã điền</button>
+ <div id="flist" style="display:flex;flex-direction:column;gap:4px;max-height:170px;overflow:auto"></div><button id="bsave" title="Ghi ngày giờ và chữ ký vào PDF gốc và tải về máy" class="p" style="width:100%">Tải PDF đã ký</button><button id="bzip" class="p" style="width:100%;display:none" title="Tải lần lượt tất cả PDF đã điền">Tải tất cả PDF</button><button id="bclear" title="Xóa tất cả ngày, giờ, chữ ký đã điền trên mọi trang" style="width:100%">Xóa chữ đã điền</button>
  <div id="log">Chưa có PDF.</div>
 </aside>
 <section>
@@ -87,7 +87,6 @@ label{font-size:13px;display:flex;gap:6px;align-items:center}
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -503,10 +502,12 @@ $('bsave').onclick=async()=>{
   }catch(e){log('Lỗi khi xuất: '+e.message)}
 };
 $('bzip').onclick=async()=>{
+  if($('bzip').disabled)return;
+  $('bzip').disabled=true;
   try{
     const orig=cur;
     if(doc)files[cur].pl=pl;
-    const zip=new JSZip(),used=new Set();let n=0;
+    const used=new Set();let n=0;
     for(let i=0;i<files.length;i++){
       log('Đang xử lý '+(i+1)+'/'+files.length+': '+files[i].name);
       if(!files[i].pl)await selectFile(i);
@@ -515,13 +516,13 @@ $('bzip').onclick=async()=>{
       const out=await buildPdf(files[i].bytes,list);
       let nm=files[i].name.replace(/\.pdf$/i,'')+'-signed';
       if(used.has(nm))nm+='-'+(i+1);
-      used.add(nm);zip.file(nm+'.pdf',out);n++;
+      used.add(nm);download(new Blob([out],{type:'application/pdf'}),nm+'.pdf');n++;
+      await new Promise(resolve=>setTimeout(resolve,500));
     }
     await selectFile(orig);
     if(!n){log('Chưa có gì để xuất.');return}
-    download(await zip.generateAsync({type:'blob'}),'signed.zip');
-    log('Đã xuất '+n+'/'+files.length+' file trong signed.zip.');
-  }catch(e){log('Lỗi khi xuất: '+e.message)}
+    log('Đã xuất '+n+'/'+files.length+' file PDF.');
+  }catch(e){log('Lỗi khi xuất: '+e.message)} finally {$('bzip').disabled=false}
 };
 </script>
 </body>
